@@ -1,0 +1,60 @@
+{
+  "version": "1.0",
+  "updated_at": "2026-07-09T12:00:00Z",
+  "packages": [
+    {
+      "name": "wobot-control",
+      "display_name": "wo-bot 控制服务",
+      "description": "机器人主控制服务，负责运动控制、摄像头、WebRTC 通信等核心功能",
+      "category": "core",
+      "critical": true,
+      "source": {
+        "type": "systemd",
+        "service": "wobot-control"
+      },
+      "min_version": "1.0.0",
+      "latest_version": "1.0.0",
+      "icon": "robot"
+    },
+    {
+      "name": "cmatrix",
+      "display_name": "终端矩阵屏保",
+      "description": "经典的 Matrix 终端屏保动画",
+      "category": "utility",
+      "critical": false,
+      "source": {
+        "type": "apt",
+        "package": "cmatrix"
+      },
+      "latest_version": "1.2a-5build3",
+      "icon": "screen"
+    },
+    {
+      "name": "htop",
+      "display_name": "进程监控工具",
+      "description": "交互式进程查看器，替代 top 命令",
+      "category": "utility",
+      "critical": false,
+      "source": {
+        "type": "apt",
+        "package": "htop"
+      },
+      "latest_version": "3.2.1",
+      "icon": "monitor"
+    },
+    {
+      "name": "wobot-dance-pack",
+      "display_name": "舞蹈扩展包",
+      "description": "额外舞蹈动作资源包，包含 10 个预设舞蹈编排",
+      "category": "extension",
+      "critical": false,
+      "source": {
+        "type": "url",
+        "url": "https://market.wobot.dev/packages/wobot-dance-pack-1.2.0.deb",
+        "checksum": "sha256:abc123def456"
+      },
+      "latest_version": "1.2.0",
+      "icon": "dance"
+    }
+  ]
+}
