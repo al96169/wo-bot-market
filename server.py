@@ -17,6 +17,7 @@ API:
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import hashlib
 import hmac
@@ -27,6 +28,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from http.server import HTTPServer, SimpleHTTPRequestHandler
+from typing import Any, cast
 
 MANIFEST_PATH = os.path.join(os.path.dirname(__file__), "manifest.json")
 PACKAGES_DIR = os.path.join(os.path.dirname(__file__), "packages")
@@ -164,15 +166,12 @@ def _verify_token(token: str | None, expect_admin: bool = False) -> bool:
 
 
 def _is_public_path(path: str) -> bool:
-    for p in _PUBLIC_PATHS:
-        if path == p or path.startswith(p):
-            return True
-    return False
+    return any(path == p or path.startswith(p) for p in _PUBLIC_PATHS)
 
 
 # ---- Manifest 操作（带文件锁保护） ----
-def _load_manifest() -> dict:
-    with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+def _load_manifest() -> dict[str, Any]:
+    with open(MANIFEST_PATH, encoding="utf-8") as f:
         fcntl.flock(f.fileno(), fcntl.LOCK_SH)
         try:
             return json.load(f)
@@ -180,7 +179,7 @@ def _load_manifest() -> dict:
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
-def _save_manifest(data: dict) -> None:
+def _save_manifest(data: dict[str, Any]) -> None:
     """原子写回 manifest，使用临时文件 + rename 保证一致性"""
     tmp_path = MANIFEST_PATH + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as f:
@@ -201,11 +200,11 @@ class MarketHandler(SimpleHTTPRequestHandler):
             return forwarded.split(",")[0].strip()
         return self.client_address[0]
 
-    def log_message(self, format: str, *args) -> None:
+    def log_message(self, format: str, *args: str) -> None:
         client_ip = self._get_client_ip()
         sys.stderr.write(f"[{self.log_date_time_string()}] {client_ip} - {format % args}\n")
 
-    def _send_json(self, code: int, data: dict, extra_headers: dict | None = None) -> None:
+    def _send_json(self, code: int, data: dict[str, Any], extra_headers: dict[str, str] | None = None) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -337,7 +336,7 @@ class MarketHandler(SimpleHTTPRequestHandler):
 
     # ---- 发布端点 ----
 
-    def _validate_publish_fields(self, client_ip: str) -> dict | None:
+    def _validate_publish_fields(self, client_ip: str) -> dict[str, str | bytes] | None:
         """解析并校验 multipart 上传表单，返回 {pkg_name, version, filedata} 或 None（已发错误响应）"""
         content_type = self.headers.get("Content-Type", "")
         if "multipart/form-data" not in content_type:
@@ -369,8 +368,8 @@ class MarketHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"error": "multipart 解析失败"})
             return None
 
-        pkg_name = parts.get("package_name", "")
-        version = parts.get("version", "")
+        pkg_name: str = str(parts.get("package_name", ""))
+        version: str = str(parts.get("version", ""))
         filedata = parts.get("file")
 
         if not filedata:
@@ -405,7 +404,6 @@ class MarketHandler(SimpleHTTPRequestHandler):
         """手动解析 multipart/form-data，返回 {field_name: value} 字典"""
         parts: dict[str, str | bytes] = {}
         boundary_with_prefix = b"--" + boundary
-        boundary_end = b"--" + boundary + b"--"
 
         sections = body.split(boundary_with_prefix)
         for section in sections:
@@ -463,9 +461,9 @@ class MarketHandler(SimpleHTTPRequestHandler):
         if parsed is None:
             return
 
-        pkg_name = parsed["pkg_name"]
-        version = parsed["version"]
-        filedata = parsed["filedata"]
+        pkg_name: str = str(parsed["pkg_name"])
+        version: str = str(parsed["version"])
+        filedata: bytes = cast(bytes, parsed["filedata"])
 
         # 计算 SHA256
         sha256 = hashlib.sha256(filedata).hexdigest()
@@ -500,7 +498,6 @@ class MarketHandler(SimpleHTTPRequestHandler):
             found = False
             for pkg in manifest.get("packages", []):
                 if pkg.get("name") == pkg_name:
-                    old_ver = pkg.get("latest_version", "?")
                     pkg["latest_version"] = version
                     pkg["source"] = {
                         "type": "url",
@@ -531,10 +528,8 @@ class MarketHandler(SimpleHTTPRequestHandler):
 
         except Exception as e:
             # manifest 更新失败，清理已保存的 .deb
-            try:
+            with contextlib.suppress(Exception):
                 os.remove(deb_path)
-            except Exception:
-                pass
             _audit_log("PUBLISH_FAILED", client_ip, f"{pkg_name} v{version} — manifest 更新失败: {e}")
             self._send_json(500, {"error": "白名单更新失败", "detail": str(e)})
             return
@@ -604,7 +599,7 @@ class MarketHandler(SimpleHTTPRequestHandler):
             if not self._verify_admin():
                 return
             try:
-                with open(AUDIT_LOG_PATH, "r", encoding="utf-8") as f:
+                with open(AUDIT_LOG_PATH, encoding="utf-8") as f:
                     lines = [json.loads(line) for line in f.readlines()[-100:]]
                 self._send_json(200, {"entries": lines})
             except FileNotFoundError:
@@ -640,16 +635,16 @@ def main() -> None:
     print(f"  读 Token:  {'已启用' if _API_TOKEN else '⚠ 未设置'}")
     print(f"  管理员 Token: {'已启用' if _ADMIN_TOKEN else '⚠ 未设置（发布功能停用）'}")
     if _ADMIN_TOKEN == _API_TOKEN and _API_TOKEN:
-        print(f"  ⚠ 读写 Token 相同，建议设置 MARKET_ADMIN_TOKEN 独立密钥")
+        print("  ⚠ 读写 Token 相同，建议设置 MARKET_ADMIN_TOKEN 独立密钥")
     print(f"  限流: {_rate_limiter._max_requests} 请求/{_rate_limiter._window:.0f}s/IP")
     print(f"  文件限制: {_MAX_UPLOAD_SIZE // 1024 // 1024}MB")
     print(f"  审计日志: {AUDIT_LOG_PATH}")
-    print(f"  GET  /api/manifest            — 完整白名单")
-    print(f"  GET  /api/packages/<name>     — 单个软件包")
-    print(f"  GET  /packages/<filename>     — 下载软件包文件")
-    print(f"  POST /api/publish             — 发布新版本（管理员）")
-    print(f"  GET  /api/audit               — 审计日志（管理员）")
-    print(f"  GET  /health                  — 健康检查（公开）")
+    print("  GET  /api/manifest            — 完整白名单")
+    print("  GET  /api/packages/<name>     — 单个软件包")
+    print("  GET  /packages/<filename>     — 下载软件包文件")
+    print("  POST /api/publish             — 发布新版本（管理员）")
+    print("  GET  /api/audit               — 审计日志（管理员）")
+    print("  GET  /health                  — 健康检查（公开）")
     server.serve_forever()
 
 

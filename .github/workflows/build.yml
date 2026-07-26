@@ -1,0 +1,68 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  quality:
+    name: Quality Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/ruff-action@v3
+        with:
+          args: check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install mypy
+      - run: mypy server.py
+
+  release:
+    name: Create Release
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get tag version
+        id: tag
+        run: echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          PREV_TAG=$(git tag --sort=-creatordate | grep -A1 "${{ github.ref_name }}" | tail -1 || echo "")
+          if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "${{ github.ref_name }}" ]; then
+            git log --pretty=format:'- %s (%h)' "$PREV_TAG..${{ github.ref_name }}" > /tmp/changelog.md
+          else
+            git log --pretty=format:'- %s (%h)' > /tmp/changelog.md
+          fi
+          cat /tmp/changelog.md
+
+      - name: Create release tarball
+        run: |
+          RELEASE_DIR="wo-bot-market-${{ steps.tag.outputs.version }}"
+          mkdir -p "$RELEASE_DIR"
+          cp server.py manifest.json "$RELEASE_DIR/"
+          cp market.service nginx-market.conf Caddyfile-market deploy.sh "$RELEASE_DIR/"
+          cp pyproject.toml "$RELEASE_DIR/"
+          tar czf "wo-bot-market-${{ steps.tag.outputs.version }}.tar.gz" "$RELEASE_DIR"
+          sha256sum "wo-bot-market-${{ steps.tag.outputs.version }}.tar.gz" > checksum.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "v${{ steps.tag.outputs.version }}"
+          body_path: /tmp/changelog.md
+          files: |
+            wo-bot-market-${{ steps.tag.outputs.version }}.tar.gz
+            checksum.txt
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
