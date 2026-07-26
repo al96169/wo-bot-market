@@ -1,0 +1,20 @@
+# ─── market.{$DOMAIN} — 软件市场 API ───
+http://market.{$DOMAIN} {
+    # 速率限制（Caddy 原生限流，< v2.9 需要插件，这里依赖 Python 层限流）
+    # 传递真实客户端 IP（来自 Cloudflare）
+    reverse_proxy host.docker.internal:9099 {
+        header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+        header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+        header_up X-Forwarded-Proto https
+    }
+
+    # 请求体大小限制（市场 API 不应有大型请求体）
+    request_body {
+        max_size 1MB
+    }
+
+    log {
+        output file /data/caddy/logs/market-access.log
+        format json
+    }
+}

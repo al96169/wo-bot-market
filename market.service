@@ -1,0 +1,32 @@
+[Unit]
+Description=wo-bot-market Software Market Server
+Documentation=https://github.com/wo-bot/wo-bot-market
+After=network.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/wo-bot-market
+Environment=MARKET_PORT=9099
+Environment=MARKET_API_TOKEN=376ca45a9007ad82263c61e97902ed75c5fa81f341e9842f127aedae507fea9a
+Environment=MARKET_ADMIN_TOKEN=8f3a1c02b5e47d9a6c0f2e8d4b7a3159c62fd40e58a9713b2246e0d7c9b5fa84
+ExecStart=/usr/bin/python3 server.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=wo-bot-market
+
+# 安全加固：ProtectSystem=full 锁定 /usr /etc /boot，ReadWritePaths 白名单放行工作目录
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/home/ubuntu/wo-bot-market
+RuntimeDirectory=market
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

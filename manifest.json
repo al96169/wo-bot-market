@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "updated_at": "2026-07-09T12:00:00Z",
+  "updated_at": "2026-07-25T00:00:00Z",
   "packages": [
     {
       "name": "wobot-control",
@@ -9,11 +9,12 @@
       "category": "core",
       "critical": true,
       "source": {
-        "type": "systemd",
-        "service": "wobot-control"
+        "type": "url",
+        "url": "http://192.168.1.14:9099/packages/wobot-control_1.0.3_arm64.deb",
+        "checksum": "sha256:4f3e9db140129688633aff712498c4615c32e5980880ab4e9786026979fe48b2"
       },
       "min_version": "1.0.0",
-      "latest_version": "1.0.0",
+      "latest_version": "1.0.3",
       "icon": "robot"
     },
     {
@@ -51,7 +52,7 @@
       "source": {
         "type": "url",
         "url": "https://market.wobot.dev/packages/wobot-dance-pack-1.2.0.deb",
-        "checksum": "sha256:abc123def456"
+        "checksum": "sha256:a25be49ad959e703d38708d2abeff59e052bbad35378b6a7177b835bb78637f0"
       },
       "latest_version": "1.2.0",
       "icon": "dance"
