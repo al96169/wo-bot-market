@@ -69,12 +69,15 @@ _VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 def _audit_log(action: str, client_ip: str, detail: str) -> None:
     """记录管理工作事件"""
     timestamp = datetime.now(timezone.utc).isoformat()
-    entry = json.dumps({
-        "ts": timestamp,
-        "action": action,
-        "ip": client_ip,
-        "detail": detail,
-    }, ensure_ascii=False)
+    entry = json.dumps(
+        {
+            "ts": timestamp,
+            "action": action,
+            "ip": client_ip,
+            "detail": detail,
+        },
+        ensure_ascii=False,
+    )
     try:
         with open(AUDIT_LOG_PATH, "a", encoding="utf-8") as f:
             f.write(entry + "\n")
@@ -161,8 +164,7 @@ def _verify_token(token: str | None, expect_admin: bool = False) -> bool:
     if expect_admin:
         return hmac.compare_digest(token_bytes, _ADMIN_TOKEN_BYTES)
     # 读操作接受读 Token 或管理员 Token
-    return hmac.compare_digest(token_bytes, _API_TOKEN_BYTES) or \
-           hmac.compare_digest(token_bytes, _ADMIN_TOKEN_BYTES)
+    return hmac.compare_digest(token_bytes, _API_TOKEN_BYTES) or hmac.compare_digest(token_bytes, _ADMIN_TOKEN_BYTES)
 
 
 def _is_public_path(path: str) -> bool:
@@ -225,10 +227,13 @@ class MarketHandler(SimpleHTTPRequestHandler):
         if not _verify_token(token):
             client_ip = self._get_client_ip()
             print(f"[SECURITY] 认证失败 - IP: {client_ip}, Path: {path}", file=sys.stderr)
-            self._send_json(401, {
-                "error": "未授权访问",
-                "detail": "缺少或无效的 X-API-Token",
-            })
+            self._send_json(
+                401,
+                {
+                    "error": "未授权访问",
+                    "detail": "缺少或无效的 X-API-Token",
+                },
+            )
             return False
         return True
 
@@ -243,10 +248,13 @@ class MarketHandler(SimpleHTTPRequestHandler):
             client_ip = self._get_client_ip()
             _audit_log("PUBLISH_DENIED", client_ip, f"Path: {path} — 缺少或无效的管理员 Token")
             print(f"[SECURITY] 管理员认证失败 - IP: {client_ip}, Path: {path}", file=sys.stderr)
-            self._send_json(403, {
-                "error": "权限不足",
-                "detail": "此操作需要管理员 Token（X-Admin-Token）",
-            })
+            self._send_json(
+                403,
+                {
+                    "error": "权限不足",
+                    "detail": "此操作需要管理员 Token（X-Admin-Token）",
+                },
+            )
             return False
         return True
 
@@ -260,13 +268,17 @@ class MarketHandler(SimpleHTTPRequestHandler):
             remaining = _rate_limiter.get_remaining(client_ip)
             print(f"[SECURITY] 限流触发 - IP: {client_ip}, Path: {path}, Reason: {reason}", file=sys.stderr)
             status = 429 if "频繁" in reason else 403
-            self._send_json(status, {
-                "error": reason,
-                "retry_after": 60,
-            }, extra_headers={
-                "Retry-After": "60",
-                "X-RateLimit-Remaining": str(remaining),
-            })
+            self._send_json(
+                status,
+                {
+                    "error": reason,
+                    "retry_after": 60,
+                },
+                extra_headers={
+                    "Retry-After": "60",
+                    "X-RateLimit-Remaining": str(remaining),
+                },
+            )
             return False
         return True
 
@@ -416,7 +428,7 @@ class MarketHandler(SimpleHTTPRequestHandler):
             if header_end == -1:
                 continue
             headers_raw = section[:header_end].decode("utf-8", errors="replace")
-            body_data = section[header_end + 4:]
+            body_data = section[header_end + 4 :]
             if body_data.endswith(b"\r\n"):
                 body_data = body_data[:-2]
 
@@ -509,20 +521,22 @@ class MarketHandler(SimpleHTTPRequestHandler):
 
             if not found:
                 # 包不在白名单中，自动添加
-                manifest["packages"].append({
-                    "name": pkg_name,
-                    "display_name": pkg_name,
-                    "description": "",
-                    "category": "core",
-                    "critical": True,
-                    "source": {
-                        "type": "url",
-                        "url": download_url,
-                        "checksum": f"sha256:{sha256}",
-                    },
-                    "latest_version": version,
-                    "icon": "package",
-                })
+                manifest["packages"].append(
+                    {
+                        "name": pkg_name,
+                        "display_name": pkg_name,
+                        "description": "",
+                        "category": "core",
+                        "critical": True,
+                        "source": {
+                            "type": "url",
+                            "url": download_url,
+                            "checksum": f"sha256:{sha256}",
+                        },
+                        "latest_version": version,
+                        "icon": "package",
+                    }
+                )
 
             _save_manifest(manifest)
 
@@ -535,17 +549,21 @@ class MarketHandler(SimpleHTTPRequestHandler):
             return
 
         # 成功 — 审计日志
-        _audit_log("PUBLISH_SUCCESS", client_ip,
-                    f"{pkg_name} v{version} | SHA256: {sha256} | Size: {len(filedata)} bytes")
+        _audit_log(
+            "PUBLISH_SUCCESS", client_ip, f"{pkg_name} v{version} | SHA256: {sha256} | Size: {len(filedata)} bytes"
+        )
 
-        self._send_json(200, {
-            "status": "published",
-            "package": pkg_name,
-            "version": version,
-            "sha256": sha256,
-            "url": download_url,
-            "size": len(filedata),
-        })
+        self._send_json(
+            200,
+            {
+                "status": "published",
+                "package": pkg_name,
+                "version": version,
+                "sha256": sha256,
+                "url": download_url,
+                "size": len(filedata),
+            },
+        )
 
     # ---- GET / HEAD ----
 
@@ -571,7 +589,7 @@ class MarketHandler(SimpleHTTPRequestHandler):
             return
 
         if path.startswith("/api/packages/"):
-            pkg_name = path[len("/api/packages/"):]
+            pkg_name = path[len("/api/packages/") :]
             try:
                 manifest = _load_manifest()
                 for pkg in manifest.get("packages", []):
@@ -584,7 +602,7 @@ class MarketHandler(SimpleHTTPRequestHandler):
             return
 
         if path.startswith("/packages/"):
-            filename = path[len("/packages/"):]
+            filename = path[len("/packages/") :]
             if ".." in filename or "/" in filename or "\\" in filename:
                 self._send_json(400, {"error": "Invalid filename"})
                 return
@@ -628,9 +646,7 @@ class MarketHandler(SimpleHTTPRequestHandler):
 def main() -> None:
     port = int(os.environ.get("MARKET_PORT", DEFAULT_PORT))
     server = HTTPServer(("0.0.0.0", port), MarketHandler)
-    server.socket.setsockopt(
-        __import__("socket").SOL_SOCKET, __import__("socket").SO_REUSEADDR, 1
-    )
+    server.socket.setsockopt(__import__("socket").SOL_SOCKET, __import__("socket").SO_REUSEADDR, 1)
     print(f"wo-bot-market server started on http://0.0.0.0:{port}")
     print(f"  读 Token:  {'已启用' if _API_TOKEN else '⚠ 未设置'}")
     print(f"  管理员 Token: {'已启用' if _ADMIN_TOKEN else '⚠ 未设置（发布功能停用）'}")
