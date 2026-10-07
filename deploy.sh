@@ -1,16 +1,32 @@
 #!/usr/bin/env bash
 # ============================================================
 # wo-bot-market 一键部署脚本
-# 将软件市场服务部署到腾讯云新加坡服务器 (43.160.251.24)
 #
-# 用法: bash deploy.sh
+# 用法:
+#   MARKET_DEPLOY_HOST=<服务器地址> bash deploy.sh
+#
+# 部署目标不写死在仓库里（本仓库公开）。按以下优先级解析：
+#   1. 环境变量 MARKET_DEPLOY_HOST / MARKET_DEPLOY_USER
+#   2. 本地不入库的配置文件 <repo 上级>/secret/market-deploy.env
+#      （内容形如 MARKET_DEPLOY_HOST=1.2.3.4）
+# 两者都没有时报错退出。
 # ============================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-SSH_KEY="${PROJECT_DIR}/secret/腾讯云/SSH密钥/dev.pem"
-SSH_TARGET="ubuntu@43.160.251.24"
+SSH_KEY="${SSH_KEY_PATH:-${PROJECT_DIR}/secret/腾讯云/SSH密钥/dev.pem}"
+
+# 本地部署配置（不入库；见 .gitignore）
+DEPLOY_ENV_FILE="${PROJECT_DIR}/secret/market-deploy.env"
+if [ -f "$DEPLOY_ENV_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$DEPLOY_ENV_FILE"
+fi
+
+DEPLOY_HOST="${MARKET_DEPLOY_HOST:-}"
+DEPLOY_USER="${MARKET_DEPLOY_USER:-ubuntu}"
+SSH_TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
 REMOTE_MARKET_DIR="/home/ubuntu/wo-bot-market"
 REMOTE_CADDY_DIR="/home/ubuntu/wo-bot-account"
 
@@ -26,6 +42,13 @@ err()  { echo -e "${RED}[ERROR]${NC} $*"; }
 
 # ---- 前置检查 ----
 log "===== 1/6 前置检查 ====="
+
+if [ -z "$DEPLOY_HOST" ]; then
+    err "未指定部署目标服务器"
+    err "请设置环境变量 MARKET_DEPLOY_HOST=<服务器地址>"
+    err "或创建 ${DEPLOY_ENV_FILE} 并写入 MARKET_DEPLOY_HOST=<服务器地址>"
+    exit 1
+fi
 
 if [ ! -f "$SSH_KEY" ]; then
     err "SSH 密钥不存在: $SSH_KEY"
@@ -165,5 +188,5 @@ echo "  查看日志:  sudo journalctl -u market -f"
 echo "  健康检查:  curl https://market.wo-bot.com/health"
 echo "  API 端点:  https://market.wo-bot.com/api/manifest"
 echo ""
-warn "⚠ 请确保 Cloudflare DNS 已添加 market.wo-bot.com 的 A 记录 → 43.160.251.24（橙色云朵代理）"
+warn "⚠ 请确保 Cloudflare DNS 已添加 market.wo-bot.com 的 A 记录 → ${DEPLOY_HOST}（橙色云朵代理）"
 echo "========================================"
